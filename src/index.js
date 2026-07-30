@@ -29,6 +29,8 @@ app.listen(PORT, async () => {
     if (args.includes('--now')) {
         console.log('\n[!] Manual execution flag "--now" detected.');
         console.log('Triggering the daily pipeline immediately for manual testing...\n');
-        runDailyPipeline();
+        setTimeout(() => {
+            runDailyPipeline();
+        }, 1500); // 1.5s delay to ensure SQLite tables are fully initialized first
     }
 });

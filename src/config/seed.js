@@ -7,12 +7,8 @@ function seedDatabase(db) {
     return new Promise((resolve, reject) => {
         const testAgents = [
             {
-                agent: ["Adedamola Nurudeen", "nurudeen@example.com", "07041018730", "Nurudeen"],
+                agent: ["Adedamola Nurudeen", "olanirannurudeen32@gmail.com", "07041018730", "Nurudeen"],
                 school: ["Logistics Driving School", "logisticlagosds@gmail.com", "Unity678"]
-            },
-            {
-                agent: ["Seun", "seun@example.com", "08000000000", "seun"],
-                school: ["Equity Driving School", "logisticlagosds@gmail.com", "your_password_here"] // Used Equity for variety, but same portal credentials
             }
         ];
 

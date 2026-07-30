@@ -57,8 +57,12 @@ async function triggerCBTEnrollment(sessionCookie, traineeId) {
         };
 
         const response = await axios.get(url, { headers });
-        console.log(`CBT Enrollment triggered for ${traineeId}. Response status: ${response.status}`);
-        return { success: true };
+        
+        // Ensure the HTTP response body is fully executed/consumed by the server connection
+        const responseBody = response.data; 
+        
+        console.log(`CBT Enrollment triggered for ${traineeId}. Response status: ${response.status}. Body size: ${responseBody ? responseBody.length : 0} bytes.`);
+        return { success: true, responseData: responseBody };
     } catch (error) {
         console.error(`Error triggering CBT enrollment for ${traineeId}:`, error.message);
         throw error;

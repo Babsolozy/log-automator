@@ -2,7 +2,7 @@ const cron = require('node-cron');
 const db = require('../config/database');
 const { scrapeTraineesByTag } = require('../services/scraperService');
 const { postDSSPTrainingLog, triggerCBTEnrollment, updateCandidateProgress } = require('../services/logService');
-const { sendCBTEnrollmentNotification } = require('../services/notificationService');
+const { sendCBTEnrollmentNotification, sendDailyLogNotification } = require('../services/notificationService');
 const { authenticateDSSP } = require('../services/authService');
 
 // Helper to delay execution (prevents rate limiting)
@@ -105,7 +105,7 @@ async function runDailyPipeline() {
                         }
                         
                         if (dbCandidate.logs_completed < 25) {
-                            console.log(`      -> Logging training for ${candidate.candidateName} (Current logs: ${dbCandidate.logs_completed}/25)`);
+                            console.log(`      -> Initializing log sequence for ${candidate.candidateName} (Starting logs: ${dbCandidate.logs_completed}/25)`);
                             
                             // Post log to DSSP
                             await postDSSPTrainingLog(sessionCookie, candidate.traineeId);
@@ -118,13 +118,18 @@ async function runDailyPipeline() {
                             // Re-fetch to see if they just reached 25 after this run
                             const updatedCandidate = await getCandidate(candidate.traineeId);
                             if (updatedCandidate.logs_completed >= 25 && updatedCandidate.status === 'CBT_ENROLLED') {
+                                console.log(`[CBT ENROLLMENT] Enrolled ${candidate.candidateName} for CBT (Logs: 25)`);
                                 await triggerCBTEnrollment(sessionCookie, candidate.traineeId);
                                 await sendCBTEnrollmentNotification(agent, candidate.candidateName);
                                 await randomDelay();
+                            } else {
+                                // Just a standard daily log
+                                console.log(`[DAILY LOG] Submitted log for ${candidate.candidateName} (Current logs: ${updatedCandidate.logs_completed}/25)`);
+                                await sendDailyLogNotification(agent, candidate.candidateName, updatedCandidate.logs_completed);
                             }
                         } else if (dbCandidate.logs_completed >= 25 && dbCandidate.status !== 'CBT_ENROLLED') {
                             // Edge case: Candidate reached 25 logs but status wasn't updated or enrollment failed previously
-                            console.log(`      -> Candidate ${candidate.candidateName} reached 25 logs. Triggering enrollment.`);
+                            console.log(`[CBT ENROLLMENT] Enrolled ${candidate.candidateName} for CBT (Logs: 25)`);
                             
                             await triggerCBTEnrollment(sessionCookie, candidate.traineeId);
                             

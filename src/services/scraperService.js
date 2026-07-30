@@ -10,8 +10,8 @@ const cheerio = require('cheerio');
  */
 async function scrapeTraineesByTag(sessionCookie, staffTag) {
     try {
-        // Append query parameters to fetch a large page size, bypassing client-side DataTables pagination
-        const url = 'https://dssp.frsc.gov.ng/Trainee?draw=1&start=0&length=1000&pageSize=1000';
+        // Fetch with aggressive pagination but NO server-side keyword filtering
+        const url = `https://dssp.frsc.gov.ng/Trainee?pgsize=100&page=1&keywords=`;
         
         const headers = {
             'Cookie': sessionCookie,
@@ -26,8 +26,10 @@ async function scrapeTraineesByTag(sessionCookie, staffTag) {
         const candidates = [];
         const lowerCaseTag = staffTag.toLowerCase();
 
-        // Target the rows inside the main data table
-        $('table tr').each((index, element) => {
+        // Target the rows inside the main data table (#myTable or fallback to any table)
+        const rows = $('#myTable tbody tr').length > 0 ? $('#myTable tbody tr') : $('table tr');
+        
+        rows.each((index, element) => {
             // Skip header row
             if ($(element).find('th').length > 0) return;
 
@@ -100,6 +102,8 @@ async function scrapeTraineesByTag(sessionCookie, staffTag) {
                 });
             }
         });
+        
+        console.log(`[SCRAPER] Found ${candidates.length} candidates matching tag "${staffTag}" across the roster.`);
 
         return candidates;
     } catch (error) {
