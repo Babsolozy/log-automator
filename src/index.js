@@ -19,7 +19,7 @@ app.get('/', (req, res) => {
 });
 
 // Start the Express server
-app.listen(PORT, () => {
+app.listen(PORT, async () => {
     console.log(`=========================================`);
     console.log(`DSSP Log Automator running on port ${PORT}`);
     console.log(`=========================================`);

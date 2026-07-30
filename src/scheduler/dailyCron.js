@@ -3,19 +3,13 @@ const db = require('../config/database');
 const { scrapeTraineesByTag } = require('../services/scraperService');
 const { postDSSPTrainingLog, triggerCBTEnrollment, updateCandidateProgress } = require('../services/logService');
 const { sendCBTEnrollmentNotification } = require('../services/notificationService');
+const { authenticateDSSP } = require('../services/authService');
 
 // Helper to delay execution (prevents rate limiting)
 const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
 // Random delay between 3-5 seconds
 const randomDelay = () => delay(Math.floor(Math.random() * 2000) + 3000);
-
-// Placeholder for DSSP authentication
-async function authenticateDSSP(email, password) {
-    // TODO: Implement actual authentication POST request here to get the real cookie
-    console.log(`    [Auth] Authenticating school portal account: ${email}...`);
-    return "ASP.NET_SessionId=placeholder_cookie_value"; 
-}
 
 // --- DB Helpers ---
 function getActiveAgents() {

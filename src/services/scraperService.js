@@ -10,7 +10,8 @@ const cheerio = require('cheerio');
  */
 async function scrapeTraineesByTag(sessionCookie, staffTag) {
     try {
-        const url = 'https://dssp.frsc.gov.ng/Trainee/EnrolledTrainees';
+        // Append query parameters to fetch a large page size, bypassing client-side DataTables pagination
+        const url = 'https://dssp.frsc.gov.ng/Trainee?draw=1&start=0&length=1000&pageSize=1000';
         
         const headers = {
             'Cookie': sessionCookie,
@@ -31,35 +32,64 @@ async function scrapeTraineesByTag(sessionCookie, staffTag) {
             if ($(element).find('th').length > 0) return;
 
             const tds = $(element).find('td');
-            if (tds.length === 0) return;
+            if (tds.length < 8) return; // Ensure full row exists
 
-            // Extract text from all columns for checking
-            const rowText = $(element).text().toLowerCase();
-            
-            // Check if the row contains the staff tag
-            if (rowText.includes(lowerCaseTag)) {
+            // Extract text from the Email / Tag column (Index 6)
+            const tagColumnText = $(tds[6]).text().toLowerCase();
+            const fullRowText = $(element).text().toLowerCase();
+
+            // Check if either the email column or the overall row contains the staff tag
+            if (tagColumnText.includes(lowerCaseTag) || fullRowText.includes(lowerCaseTag)) {
                 
-                /*
-                 * NOTE: Column indices (e.g. tds[1], tds[4]) are assumed here. 
-                 * You will likely need to adjust these indices based on the actual 
-                 * HTML table structure of the DSSP portal.
-                 */
-                const candidateName = $(tds[1]).text().trim(); // Assume name is in column 2
-                const sessionText = $(tds[4]).text().trim();   // Assume session count is in column 5
+                // DSSP Exact Table Index Mapping:
+                // Index 2: Candidate Name
+                // Index 7: Training Sessions Count
+                const candidateName = $(tds[2]).text().trim(); 
+                const sessionText = $(tds[7]).text().trim();   
                 
-                // Parse session count
+                // Parse session count cleanly
                 const sessionCount = parseInt(sessionText, 10) || 0;
 
-                // Extract traineeId from a data attribute or action link
+                // Extract traineeId dynamically from the 'Enroll for CBT' link or action buttons
                 let traineeId = $(element).attr('data-id') || $(element).attr('data-trainee-id');
                 
                 if (!traineeId) {
-                    // Fallback: look for an 'a' tag with href in the row
-                    const href = $(element).find('a').attr('href');
-                    if (href) {
-                        // Attempt to extract the last segment of the URL path (e.g. /Trainee/Details/12345)
-                        const segments = href.split('/').filter(Boolean);
-                        traineeId = segments[segments.length - 1];
+                    // Search all anchor tags in the row for CBT enrollment or generic traineeId params
+                    $(element).find('a').each((_, aTag) => {
+                        const href = $(aTag).attr('href');
+                        const linkText = $(aTag).text().toLowerCase();
+                        
+                        if (href) {
+                            // Specifically look for CBT enrollment links first
+                            if (href.includes('CBT/Enroll') || linkText.includes('cbt')) {
+                                const match = href.match(/TraineeId=([^&]+)/i);
+                                if (match && match[1]) {
+                                    traineeId = match[1];
+                                }
+                            }
+                            
+                            // Fallback to standard TraineeId query param
+                            if (!traineeId && href.includes('TraineeId=')) {
+                                const match = href.match(/TraineeId=([^&]+)/i);
+                                if (match && match[1]) {
+                                    traineeId = match[1];
+                                }
+                            }
+                        }
+                    });
+
+                    // Final fallback: attempt to extract from generic action routes (e.g. /Trainee/Details/123)
+                    if (!traineeId) {
+                        $(element).find('a').each((_, aTag) => {
+                            const href = $(aTag).attr('href');
+                            if (href && !traineeId) {
+                                const segments = href.split('/').filter(Boolean);
+                                const lastSegment = segments[segments.length - 1];
+                                if (/^\d+$/.test(lastSegment)) {
+                                    traineeId = lastSegment;
+                                }
+                            }
+                        });
                     }
                 }
 
@@ -74,7 +104,6 @@ async function scrapeTraineesByTag(sessionCookie, staffTag) {
         return candidates;
     } catch (error) {
         console.error(`Error in scrapeTraineesByTag: ${error.message}`);
-        // Rethrow the error so it can be handled by the caller
         throw error;
     }
 }

@@ -1,6 +1,7 @@
 const sqlite3 = require('sqlite3').verbose();
 const path = require('path');
 const fs = require('fs');
+const seedDatabase = require('./seed');
 
 const dbPath = process.env.DB_PATH || path.join(__dirname, '../../data/dssp-log-automator.sqlite');
 const dataDir = path.dirname(dbPath);
@@ -71,6 +72,9 @@ function initTables() {
         db.run(agentSchoolsTable, (err) => { if (err) console.error("Error creating agent_schools table:", err); });
         db.run(trackedCandidatesTable, (err) => { if (err) console.error("Error creating tracked_candidates table:", err); });
         db.run(executionLogsTable, (err) => { if (err) console.error("Error creating execution_logs table:", err); });
+        
+        // Seed database if empty
+        seedDatabase(db).catch(err => console.error("Database seed failed:", err.message));
     });
 }
 

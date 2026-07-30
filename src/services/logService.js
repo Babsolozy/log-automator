@@ -48,7 +48,7 @@ async function postDSSPTrainingLog(sessionCookie, traineeId, logDate) {
  */
 async function triggerCBTEnrollment(sessionCookie, traineeId) {
     try {
-        const url = `https://dssp.frsc.gov.ng/Trainee/CBTEnrollment?TraineeId=${traineeId}`;
+        const url = `https://dssp.frsc.gov.ng/CBT/Enroll?TraineeId=${traineeId}`;
         
         const headers = {
             'Cookie': sessionCookie,
