@@ -152,10 +152,14 @@ async function runDailyPipeline() {
     }
 }
 
-// Schedule the task to run every day at 08:00 AM
+// Schedule the task to run every day at 08:00 AM, Africa/Lagos time.
+// Without an explicit timezone, node-cron uses the host machine's local time,
+// so deploying to a server in a different timezone silently shifts the run time.
 cron.schedule('0 8 * * *', () => {
-    console.log('Running scheduled daily pipeline (08:00 AM)');
+    console.log('Running scheduled daily pipeline (08:00 AM Africa/Lagos)');
     runDailyPipeline();
+}, {
+    timezone: 'Africa/Lagos'
 });
 
 module.exports = {

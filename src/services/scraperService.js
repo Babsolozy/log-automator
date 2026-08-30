@@ -10,9 +10,6 @@ const cheerio = require('cheerio');
  */
 async function scrapeTraineesByTag(sessionCookie, staffTag) {
     try {
-        // Fetch with aggressive pagination but NO server-side keyword filtering
-        const url = `https://dssp.frsc.gov.ng/Trainee?pgsize=100&page=1&keywords=`;
-        
         const headers = {
             'Cookie': sessionCookie,
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
@@ -20,21 +17,30 @@ async function scrapeTraineesByTag(sessionCookie, staffTag) {
             'Accept-Language': 'en-US,en;q=0.9'
         };
 
-        const response = await axios.get(url, { headers });
-        const $ = cheerio.load(response.data);
-        
         const candidates = [];
         const lowerCaseTag = staffTag.toLowerCase();
+        const pageSize = 100;
+        const maxPages = 50; // safety cap so a malformed response can't loop forever
 
-        // Target the rows inside the main data table (#myTable or fallback to any table)
-        const rows = $('#myTable tbody tr').length > 0 ? $('#myTable tbody tr') : $('table tr');
-        
-        rows.each((index, element) => {
-            // Skip header row
-            if ($(element).find('th').length > 0) return;
+        for (let page = 1; page <= maxPages; page++) {
+            // Fetch with aggressive pagination but NO server-side keyword filtering
+            const url = `https://dssp.frsc.gov.ng/Trainee?pgsize=${pageSize}&page=${page}&keywords=`;
+            const response = await axios.get(url, { headers });
+            const $ = cheerio.load(response.data);
 
-            const tds = $(element).find('td');
-            if (tds.length < 8) return; // Ensure full row exists
+            // Target the rows inside the main data table (#myTable or fallback to any table)
+            const rows = $('#myTable tbody tr').length > 0 ? $('#myTable tbody tr') : $('table tr');
+
+            let dataRowCount = 0;
+
+            rows.each((index, element) => {
+                // Skip header row
+                if ($(element).find('th').length > 0) return;
+
+                const tds = $(element).find('td');
+                if (tds.length < 8) return; // Ensure full row exists
+
+                dataRowCount++;
 
             // Extract text from the Email / Tag column (Index 6)
             const tagColumnText = $(tds[6]).text().toLowerCase();
@@ -95,14 +101,21 @@ async function scrapeTraineesByTag(sessionCookie, staffTag) {
                     }
                 }
 
-                candidates.push({
-                    traineeId: traineeId || 'UNKNOWN_ID',
-                    candidateName: candidateName || 'Unknown Name',
-                    sessionCount
-                });
+                    candidates.push({
+                        traineeId: traineeId || 'UNKNOWN_ID',
+                        candidateName: candidateName || 'Unknown Name',
+                        sessionCount
+                    });
+                }
+            });
+
+            // Stop paginating once a page comes back with fewer rows than a full
+            // page (or none at all) - that means we've reached the last page.
+            if (dataRowCount < pageSize) {
+                break;
             }
-        });
-        
+        }
+
         console.log(`[SCRAPER] Found ${candidates.length} candidates matching tag "${staffTag}" across the roster.`);
 
         return candidates;

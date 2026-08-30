@@ -1,0 +1,1018 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DSSP Log Automator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+/* ── Tokens ───────────────────────────────────────────────────────────── */
+:root {
+  --bg:          #0C1520;
+  --bg-2:        #111D2B;
+  --bg-3:        #162030;
+  --border:      #1E3048;
+  --border-hi:   #2A4060;
+  --gold:        #C9952A;
+  --gold-dim:    #8A6318;
+  --gold-glow:   rgba(201,149,42,.18);
+  --green:       #1E8F5E;
+  --green-dim:   rgba(30,143,94,.15);
+  --red:         #B84040;
+  --red-dim:     rgba(184,64,64,.15);
+  --text:        #E8EDF2;
+  --text-2:      #8A9BB0;
+  --text-3:      #4A607A;
+  --mono:        'IBM Plex Mono', monospace;
+  --sans:        'Inter', system-ui, sans-serif;
+  --radius:      6px;
+  --radius-lg:   10px;
+}
+
+/* ── Reset ────────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: var(--sans);
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  font-size: 14px;
+  line-height: 1.5;
+}
+button { font-family: inherit; cursor: pointer; border: none; background: none; }
+input, select { font-family: inherit; }
+a { color: inherit; text-decoration: none; }
+
+/* ── Scrollbars ───────────────────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg-2); }
+::-webkit-scrollbar-thumb { background: var(--border-hi); border-radius: 3px; }
+
+/* ── Layout ───────────────────────────────────────────────────────────── */
+.shell {
+  display: grid;
+  grid-template-rows: 56px 1fr;
+  grid-template-columns: 260px 1fr;
+  grid-template-areas:
+    "topbar topbar"
+    "sidebar main";
+  height: 100vh;
+  overflow: hidden;
+}
+
+/* ── Topbar ───────────────────────────────────────────────────────────── */
+.topbar {
+  grid-area: topbar;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-2);
+  z-index: 10;
+}
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.topbar-logo {
+  width: 28px; height: 28px;
+  border-radius: 6px;
+  background: var(--gold);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--mono);
+  font-size: 13px;
+  font-weight: 500;
+  color: #0C1520;
+  letter-spacing: -.5px;
+  flex-shrink: 0;
+}
+.topbar-title {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .01em;
+  color: var(--text);
+}
+.topbar-sub {
+  font-size: 11px;
+  color: var(--text-2);
+  margin-top: 1px;
+}
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pipeline-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 14px;
+  border-radius: var(--radius);
+  background: var(--gold);
+  color: #0C1520;
+  font-size: 13px;
+  font-weight: 600;
+  transition: opacity .15s, transform .1s;
+}
+.pipeline-btn:hover { opacity: .9; }
+.pipeline-btn:active { transform: scale(.98); }
+.pipeline-btn.running {
+  background: var(--gold-dim);
+  color: var(--gold);
+  pointer-events: none;
+}
+.pipeline-btn svg { flex-shrink: 0; }
+.last-run-badge {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-3);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 6px var(--green);
+}
+
+/* ── Sidebar ───────────────────────────────────────────────────────────── */
+.sidebar {
+  grid-area: sidebar;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  background: var(--bg-2);
+  overflow: hidden;
+}
+.sidebar-header {
+  padding: 16px 16px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.sidebar-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.icon-btn {
+  width: 28px; height: 28px;
+  border-radius: var(--radius);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--text-2);
+  transition: background .15s, color .15s;
+}
+.icon-btn:hover { background: var(--border); color: var(--text); }
+
+.agents-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px;
+}
+.agent-card {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background .12s;
+  margin-bottom: 2px;
+  border: 1px solid transparent;
+}
+.agent-card:hover { background: var(--bg-3); }
+.agent-card.active {
+  background: var(--gold-glow);
+  border-color: var(--gold-dim);
+}
+.agent-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agent-tag {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--gold);
+  margin-top: 2px;
+}
+.agent-meta {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+.agent-pill {
+  font-size: 11px;
+  color: var(--text-2);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.agent-pill .enrolled { color: var(--green); }
+
+.stats-row {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.stat-chip {
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 10px;
+}
+.stat-chip-val {
+  font-family: var(--mono);
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--text);
+  line-height: 1;
+}
+.stat-chip-val.gold { color: var(--gold); }
+.stat-chip-val.green { color: var(--green); }
+.stat-chip-label {
+  font-size: 10px;
+  color: var(--text-3);
+  margin-top: 3px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+/* ── Main ─────────────────────────────────────────────────────────────── */
+.main {
+  grid-area: main;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ── Tabs ─────────────────────────────────────────────────────────────── */
+.tabs {
+  display: flex;
+  gap: 2px;
+  padding: 12px 20px 0;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  background: var(--bg-2);
+}
+.tab {
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-2);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  cursor: pointer;
+  transition: color .15s, border-color .15s;
+  white-space: nowrap;
+}
+.tab:hover { color: var(--text); }
+.tab.active { color: var(--gold); border-bottom-color: var(--gold); }
+
+/* ── Panel ────────────────────────────────────────────────────────────── */
+.panel { display: none; flex: 1; overflow: hidden; flex-direction: column; }
+.panel.active { display: flex; }
+
+/* ── Toolbar ──────────────────────────────────────────────────────────── */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.search-wrap {
+  position: relative;
+  flex: 1;
+  max-width: 320px;
+}
+.search-wrap svg {
+  position: absolute;
+  left: 10px; top: 50%;
+  transform: translateY(-50%);
+  color: var(--text-3);
+  pointer-events: none;
+}
+.search-input {
+  width: 100%;
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 7px 10px 7px 32px;
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+  transition: border-color .15s;
+}
+.search-input:focus { border-color: var(--gold-dim); }
+.search-input::placeholder { color: var(--text-3); }
+
+.filter-select {
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 7px 10px;
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+  cursor: pointer;
+}
+
+.count-label {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* ── Candidates table ─────────────────────────────────────────────────── */
+.table-wrap { flex: 1; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; }
+thead { position: sticky; top: 0; z-index: 1; }
+thead tr { background: var(--bg-3); }
+th {
+  padding: 10px 16px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+td {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  vertical-align: middle;
+}
+tbody tr { transition: background .1s; }
+tbody tr:hover { background: var(--bg-3); }
+
+.candidate-name { font-weight: 500; color: var(--text); }
+.trainee-id {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-3);
+  margin-top: 2px;
+}
+
+/* ── Thermometer progress bar ─────────────────────────────────────────── */
+.thermo-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.thermo-track {
+  flex: 1;
+  height: 6px;
+  background: var(--border);
+  border-radius: 3px;
+  overflow: hidden;
+  min-width: 80px;
+  max-width: 140px;
+}
+.thermo-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--gold);
+  transition: width .4s ease;
+}
+.thermo-fill.full {
+  background: var(--green);
+  box-shadow: 0 0 8px rgba(30,143,94,.5);
+}
+.thermo-label {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--text-2);
+  white-space: nowrap;
+  min-width: 36px;
+}
+.thermo-label.full { color: var(--green); }
+
+/* ── Status badge ─────────────────────────────────────────────────────── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .03em;
+  white-space: nowrap;
+}
+.badge-progress { background: rgba(201,149,42,.12); color: var(--gold); }
+.badge-enrolled { background: var(--green-dim); color: #2ECC71; }
+.badge-dot {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* ── Logs panel ───────────────────────────────────────────────────────── */
+.logs-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 20px;
+}
+.log-item {
+  display: grid;
+  grid-template-columns: 160px 100px 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 10px 14px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  margin-bottom: 6px;
+  background: var(--bg-2);
+  transition: border-color .15s;
+}
+.log-item:hover { border-color: var(--border-hi); }
+.log-ts {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-3);
+}
+.log-trainee {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--gold);
+}
+.log-msg {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.log-status-cbt { color: var(--green); font-weight: 600; }
+
+/* ── Add Agent panel ──────────────────────────────────────────────────── */
+.form-panel {
+  padding: 24px;
+  max-width: 560px;
+}
+.form-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--text-3);
+  margin-bottom: 16px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.form-field { display: flex; flex-direction: column; gap: 5px; }
+.form-field.full { grid-column: 1 / -1; }
+.form-label { font-size: 12px; color: var(--text-2); font-weight: 500; }
+.form-input {
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  color: var(--text);
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+  transition: border-color .15s;
+}
+.form-input:focus { border-color: var(--gold-dim); }
+.form-input::placeholder { color: var(--text-3); }
+.submit-btn {
+  margin-top: 8px;
+  padding: 9px 20px;
+  background: var(--gold);
+  color: #0C1520;
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 600;
+  transition: opacity .15s;
+}
+.submit-btn:hover { opacity: .9; }
+.divider { border: none; border-top: 1px solid var(--border); margin: 24px 0; }
+
+/* ── Toast ────────────────────────────────────────────────────────────── */
+.toast-wrap {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 100;
+}
+.toast {
+  padding: 12px 18px;
+  border-radius: var(--radius);
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text);
+  box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  animation: slideUp .2s ease;
+  max-width: 320px;
+}
+.toast.success { border-color: var(--green); }
+.toast.error   { border-color: var(--red); }
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Empty state ──────────────────────────────────────────────────────── */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 60px 20px;
+  color: var(--text-3);
+}
+.empty svg { opacity: .3; }
+.empty p { font-size: 13px; }
+
+/* ── Modal ────────────────────────────────────────────────────────────── */
+.modal-backdrop {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.6);
+  backdrop-filter: blur(4px);
+  display: flex; align-items: center; justify-content: center;
+  z-index: 50;
+}
+.modal {
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  width: 460px;
+  max-width: 95vw;
+  box-shadow: 0 24px 64px rgba(0,0,0,.5);
+}
+.modal-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 20px;
+  color: var(--text);
+}
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+.cancel-btn {
+  padding: 8px 16px;
+  border-radius: var(--radius);
+  background: var(--bg-3);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+}
+.cancel-btn:hover { border-color: var(--border-hi); color: var(--text); }
+
+/* ── Skeleton loader ──────────────────────────────────────────────────── */
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position:  200% 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--bg-3) 25%, var(--border) 50%, var(--bg-3) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  border-radius: 4px;
+}
+</style>
+</head>
+<body>
+<div class="shell" id="app">
+
+  <!-- ── Topbar ─────────────────────────────────────────────────────────── -->
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="topbar-logo">DS</div>
+      <div>
+        <div class="topbar-title">DSSP Log Automator</div>
+        <div class="topbar-sub">FRSC Driving School Portal</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="last-run-badge">
+        <div class="dot"></div>
+        <span id="last-run-label">Loading…</span>
+      </div>
+      <button class="pipeline-btn" id="run-btn" onclick="triggerPipeline()">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+        Run Pipeline Now
+      </button>
+    </div>
+  </header>
+
+  <!-- ── Sidebar ────────────────────────────────────────────────────────── -->
+  <aside class="sidebar">
+    <div class="sidebar-header">
+      <span class="sidebar-label">Agents</span>
+      <button class="icon-btn" title="Add Agent" onclick="showTab('add-agent')">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+    </div>
+    <div class="agents-list" id="agents-list">
+      <div style="padding:12px 8px; display:flex; flex-direction:column; gap:6px;">
+        <div class="skeleton" style="height:60px; border-radius:6px;"></div>
+        <div class="skeleton" style="height:60px; border-radius:6px;"></div>
+      </div>
+    </div>
+    <div class="stats-row" id="stats-row">
+      <div class="stat-chip">
+        <div class="stat-chip-val gold" id="stat-total">—</div>
+        <div class="stat-chip-label">Candidates</div>
+      </div>
+      <div class="stat-chip">
+        <div class="stat-chip-val green" id="stat-enrolled">—</div>
+        <div class="stat-chip-label">CBT Enrolled</div>
+      </div>
+      <div class="stat-chip">
+        <div class="stat-chip-val" id="stat-logs">—</div>
+        <div class="stat-chip-label">Logs Submitted</div>
+      </div>
+      <div class="stat-chip">
+        <div class="stat-chip-val" id="stat-24h">—</div>
+        <div class="stat-chip-label">Last 24h</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── Main ───────────────────────────────────────────────────────────── -->
+  <main class="main">
+    <nav class="tabs">
+      <div class="tab active" data-tab="candidates" onclick="showTab('candidates')">Candidates</div>
+      <div class="tab"        data-tab="logs"       onclick="showTab('logs')">Run Logs</div>
+      <div class="tab"        data-tab="add-agent"  onclick="showTab('add-agent')">Add Agent</div>
+    </nav>
+
+    <!-- Candidates panel -->
+    <div class="panel active" id="panel-candidates">
+      <div class="toolbar">
+        <div class="search-wrap">
+          <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input class="search-input" id="search" placeholder="Search candidates…" oninput="renderCandidates()" />
+        </div>
+        <select class="filter-select" id="status-filter" onchange="renderCandidates()">
+          <option value="">All status</option>
+          <option value="IN_PROGRESS">In Progress</option>
+          <option value="CBT_ENROLLED">CBT Enrolled</option>
+        </select>
+        <span class="count-label" id="count-label"></span>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Candidate</th>
+              <th>Agent / Tag</th>
+              <th>School</th>
+              <th>Progress</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="candidates-body">
+            <tr><td colspan="5" style="padding:40px 16px; text-align:center; color:var(--text-3);">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Logs panel -->
+    <div class="panel" id="panel-logs">
+      <div class="toolbar">
+        <span class="sidebar-label">Execution Logs</span>
+        <span class="count-label" id="logs-count-label"></span>
+      </div>
+      <div class="logs-list" id="logs-list">
+        <div style="padding:40px;text-align:center;color:var(--text-3);">Loading…</div>
+      </div>
+    </div>
+
+    <!-- Add Agent panel -->
+    <div class="panel" id="panel-add-agent">
+      <div class="form-panel">
+        <div class="form-section-title">Agent Details</div>
+        <div class="form-grid">
+          <div class="form-field">
+            <label class="form-label">Full Name</label>
+            <input class="form-input" id="agent-name" placeholder="e.g. John Adewale" />
+          </div>
+          <div class="form-field">
+            <label class="form-label">Staff Tag</label>
+            <input class="form-input" id="agent-tag" placeholder="e.g. Adewale" />
+          </div>
+          <div class="form-field">
+            <label class="form-label">Email</label>
+            <input class="form-input" id="agent-email" type="email" placeholder="agent@example.com" />
+          </div>
+          <div class="form-field">
+            <label class="form-label">Phone</label>
+            <input class="form-input" id="agent-phone" placeholder="08012345678" />
+          </div>
+        </div>
+
+        <hr class="divider" />
+        <div class="form-section-title">School / Portal</div>
+        <div class="form-grid">
+          <div class="form-field full">
+            <label class="form-label">School Name</label>
+            <input class="form-input" id="school-name" placeholder="e.g. Lagos Driving School" />
+          </div>
+          <div class="form-field">
+            <label class="form-label">Portal Email</label>
+            <input class="form-input" id="portal-email" type="email" placeholder="school@portal.gov.ng" />
+          </div>
+          <div class="form-field">
+            <label class="form-label">Portal Password</label>
+            <input class="form-input" id="portal-pass" type="password" placeholder="••••••••" />
+          </div>
+        </div>
+
+        <button class="submit-btn" onclick="submitAddAgent()">Add Agent &amp; School</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Toast container -->
+<div class="toast-wrap" id="toast-wrap"></div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let allCandidates = [];
+let allAgents = [];
+let activeAgentId = null;
+
+// ── Init ───────────────────────────────────────────────────────────────────
+async function init() {
+  await Promise.all([loadStats(), loadAgents(), loadCandidates(), loadLogs()]);
+  setLastRunLabel();
+}
+
+// ── API helpers ────────────────────────────────────────────────────────────
+async function api(path, opts = {}) {
+  const res = await fetch('/api' + path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || 'Request failed');
+  return data;
+}
+
+// ── Stats ──────────────────────────────────────────────────────────────────
+async function loadStats() {
+  try {
+    const s = await api('/stats');
+    document.getElementById('stat-total').textContent   = s.total_candidates;
+    document.getElementById('stat-enrolled').textContent = s.cbt_enrolled;
+    document.getElementById('stat-logs').textContent    = s.total_logs_submitted.toLocaleString();
+    document.getElementById('stat-24h').textContent     = s.logs_last_24h;
+  } catch {}
+}
+
+function setLastRunLabel() {
+  const el = document.getElementById('last-run-label');
+  el.textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+// ── Agents (sidebar) ───────────────────────────────────────────────────────
+async function loadAgents() {
+  try {
+    allAgents = await api('/agents');
+    renderAgents();
+  } catch (e) {
+    document.getElementById('agents-list').innerHTML = `<p style="padding:12px;color:var(--text-3);font-size:12px;">Could not load agents.</p>`;
+  }
+}
+
+function renderAgents() {
+  const el = document.getElementById('agents-list');
+  if (!allAgents.length) {
+    el.innerHTML = `<div class="empty"><p>No agents yet.</p><p>Use "Add Agent" to get started.</p></div>`;
+    return;
+  }
+
+  el.innerHTML = allAgents.map(a => `
+    <div class="agent-card${activeAgentId === a.id ? ' active' : ''}" onclick="selectAgent(${a.id})">
+      <div class="agent-name">${esc(a.full_name)}</div>
+      <div class="agent-tag">#${esc(a.staff_tag || '—')}</div>
+      <div class="agent-meta">
+        <span class="agent-pill">${a.candidate_total} candidates</span>
+        <span class="agent-pill"><span class="enrolled">✓ ${a.candidate_enrolled}</span> enrolled</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function selectAgent(id) {
+  activeAgentId = activeAgentId === id ? null : id;
+  renderAgents();
+  renderCandidates();
+}
+
+// ── Candidates ─────────────────────────────────────────────────────────────
+async function loadCandidates() {
+  try {
+    allCandidates = await api('/candidates');
+    renderCandidates();
+  } catch {
+    document.getElementById('candidates-body').innerHTML =
+      `<tr><td colspan="5" style="padding:40px;text-align:center;color:var(--red);">Failed to load candidates.</td></tr>`;
+  }
+}
+
+function renderCandidates() {
+  const search = document.getElementById('search').value.trim().toLowerCase();
+  const statusFilter = document.getElementById('status-filter').value;
+
+  let rows = allCandidates.filter(c => {
+    if (activeAgentId && c.agent_id !== activeAgentId) return false;
+    if (statusFilter && c.status !== statusFilter) return false;
+    if (search) {
+      const haystack = `${c.candidate_name} ${c.trainee_id} ${c.agent_name} ${c.school_name}`.toLowerCase();
+      if (!haystack.includes(search)) return false;
+    }
+    return true;
+  });
+
+  document.getElementById('count-label').textContent = `${rows.length} candidate${rows.length !== 1 ? 's' : ''}`;
+
+  const tbody = document.getElementById('candidates-body');
+  if (!rows.length) {
+    tbody.innerHTML = `<tr><td colspan="5"><div class="empty">
+      <svg width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+      <p>No candidates match your filters.</p>
+    </div></td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = rows.map(c => {
+    const pct = Math.min((c.logs_completed / (c.target_logs || 25)) * 100, 100);
+    const isFull = c.logs_completed >= (c.target_logs || 25);
+    return `
+    <tr>
+      <td>
+        <div class="candidate-name">${esc(c.candidate_name)}</div>
+        <div class="trainee-id">${esc(c.trainee_id)}</div>
+      </td>
+      <td>
+        <div style="font-size:13px;color:var(--text)">${esc(c.agent_name)}</div>
+        <div style="font-family:var(--mono);font-size:11px;color:var(--gold)">#${esc(c.staff_tag||'')}</div>
+      </td>
+      <td style="color:var(--text-2)">${esc(c.school_name)}</td>
+      <td>
+        <div class="thermo-wrap">
+          <div class="thermo-track">
+            <div class="thermo-fill${isFull ? ' full' : ''}" style="width:${pct}%"></div>
+          </div>
+          <span class="thermo-label${isFull ? ' full' : ''}">${c.logs_completed}/${c.target_logs || 25}</span>
+        </div>
+      </td>
+      <td>
+        ${c.status === 'CBT_ENROLLED'
+          ? `<span class="badge badge-enrolled"><span class="badge-dot"></span>CBT READY</span>`
+          : `<span class="badge badge-progress"><span class="badge-dot"></span>In Progress</span>`}
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// ── Logs ───────────────────────────────────────────────────────────────────
+async function loadLogs() {
+  try {
+    const logs = await api('/logs?limit=100');
+    document.getElementById('logs-count-label').textContent = `${logs.length} entries`;
+    const el = document.getElementById('logs-list');
+    if (!logs.length) {
+      el.innerHTML = `<div class="empty"><p>No execution logs yet. Run the pipeline to see activity.</p></div>`;
+      return;
+    }
+    el.innerHTML = logs.map(l => {
+      const isCBT = l.status === 'CBT_ENROLLED';
+      return `
+        <div class="log-item">
+          <span class="log-ts">${new Date(l.log_date).toLocaleString([], { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' })}</span>
+          <span class="log-trainee">${esc(l.trainee_id)}</span>
+          <span class="log-msg${isCBT ? ' log-status-cbt' : ''}">${esc(l.message || l.status)}</span>
+        </div>`;
+    }).join('');
+  } catch {
+    document.getElementById('logs-list').innerHTML =
+      `<div class="empty"><p style="color:var(--red);">Failed to load logs.</p></div>`;
+  }
+}
+
+// ── Pipeline trigger ───────────────────────────────────────────────────────
+async function triggerPipeline() {
+  const btn = document.getElementById('run-btn');
+  btn.classList.add('running');
+  btn.innerHTML = `<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="animation:spin 1s linear infinite"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg> Running…`;
+
+  try {
+    await api('/pipeline/run', { method: 'POST' });
+    toast('Pipeline triggered. Logs will update shortly.', 'success');
+    // Refresh after a delay
+    setTimeout(async () => {
+      await Promise.all([loadStats(), loadCandidates(), loadLogs()]);
+      setLastRunLabel();
+    }, 8000);
+  } catch (e) {
+    toast('Failed to trigger pipeline: ' + e.message, 'error');
+  } finally {
+    setTimeout(() => {
+      btn.classList.remove('running');
+      btn.innerHTML = `<svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg> Run Pipeline Now`;
+    }, 3000);
+  }
+}
+
+// ── Add agent form ─────────────────────────────────────────────────────────
+async function submitAddAgent() {
+  const name     = document.getElementById('agent-name').value.trim();
+  const email    = document.getElementById('agent-email').value.trim();
+  const phone    = document.getElementById('agent-phone').value.trim();
+  const tag      = document.getElementById('agent-tag').value.trim();
+  const school   = document.getElementById('school-name').value.trim();
+  const pEmail   = document.getElementById('portal-email').value.trim();
+  const pPass    = document.getElementById('portal-pass').value;
+
+  if (!name || !email || !school || !pEmail || !pPass) {
+    toast('Please fill in all required fields.', 'error'); return;
+  }
+
+  try {
+    const agent = await api('/agents', {
+      method: 'POST',
+      body: JSON.stringify({ full_name: name, email, phone, staff_tag: tag })
+    });
+    await api(`/agents/${agent.id}/schools`, {
+      method: 'POST',
+      body: JSON.stringify({ school_name: school, portal_email: pEmail, portal_password: pPass })
+    });
+    toast(`Agent "${name}" added successfully.`, 'success');
+    ['agent-name','agent-email','agent-phone','agent-tag','school-name','portal-email','portal-pass']
+      .forEach(id => document.getElementById(id).value = '');
+    await loadAgents();
+    showTab('candidates');
+  } catch (e) {
+    toast('Error: ' + e.message, 'error');
+  }
+}
+
+// ── Tabs ───────────────────────────────────────────────────────────────────
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === `panel-${name}`));
+  if (name === 'logs') loadLogs();
+}
+
+// ── Toast ──────────────────────────────────────────────────────────────────
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.getElementById('toast-wrap').appendChild(el);
+  setTimeout(() => el.remove(), 4000);
+}
+
+// ── Utils ──────────────────────────────────────────────────────────────────
+function esc(s) {
+  return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── Spin keyframe for loading icon ─────────────────────────────────────────
+const style = document.createElement('style');
+style.textContent = `@keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }`;
+document.head.appendChild(style);
+
+// ── Boot ───────────────────────────────────────────────────────────────────
+init();
+</script>
+</body>
+</html>

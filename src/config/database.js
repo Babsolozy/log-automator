@@ -10,15 +10,28 @@ if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
 }
 
+// Resolves once tables are created AND the initial seed has finished running.
+// Anything that depends on the DB being fully ready (e.g. "--now" pipeline runs)
+// should await db.ready instead of guessing with an arbitrary setTimeout.
+let resolveReady;
+let rejectReady;
+const readyPromise = new Promise((resolve, reject) => {
+    resolveReady = resolve;
+    rejectReady = reject;
+});
+
 const db = new sqlite3.Database(dbPath, (err) => {
     if (err) {
         console.error('Error opening database:', err.message);
+        rejectReady(err);
     } else {
         console.log('Connected to the SQLite database.');
         db.run('PRAGMA foreign_keys = ON');
         initTables();
     }
 });
+
+db.ready = readyPromise;
 
 function initTables() {
     const agentsTable = `
@@ -73,8 +86,14 @@ function initTables() {
         db.run(trackedCandidatesTable, (err) => { if (err) console.error("Error creating tracked_candidates table:", err); });
         db.run(executionLogsTable, (err) => { if (err) console.error("Error creating execution_logs table:", err); });
         
-        // Seed database if empty
-        seedDatabase(db).catch(err => console.error("Database seed failed:", err.message));
+        // Seed database if empty, then signal that the DB is fully ready for use.
+        seedDatabase(db)
+            .then(() => resolveReady())
+            .catch(err => {
+                console.error("Database seed failed:", err.message);
+                // Tables exist even if seeding failed; don't leave callers hanging forever.
+                resolveReady();
+            });
     });
 }
 

@@ -81,13 +81,19 @@ async function authenticateDSSP(email, password) {
 
         const sessionCookieStr = finalCookies.join('; ');
 
-        // 4. Log Auth Success / Failed
-        if (postResponse.status === 302 && sessionCookieStr) {
+        // 4. Verify the redirect actually leaves the login page. ASP.NET login forms
+        // frequently respond with a 302 for BOTH success and failure (e.g. bad
+        // credentials redirect back to /Account/Login with an error banner), so a
+        // 302 status alone is not proof of a successful login.
+        const redirectLocation = (postResponse.headers && postResponse.headers.location) || '';
+        const redirectedBackToLogin = /\/Account\/Login/i.test(redirectLocation);
+
+        if (postResponse.status === 302 && sessionCookieStr && !redirectedBackToLogin) {
             console.log(`[Auth Success] Authenticated ${email} successfully.`);
             return sessionCookieStr;
         } else {
-            console.log(`[Auth Failed] Failed to authenticate ${email}. Status: ${postResponse.status}`);
-            throw new Error(`Login failed. Response status: ${postResponse.status}`);
+            console.log(`[Auth Failed] Failed to authenticate ${email}. Status: ${postResponse.status}, Redirect: ${redirectLocation || 'none'}`);
+            throw new Error(`Login failed for ${email}. The portal likely rejected the credentials (redirected to: ${redirectLocation || 'unknown'}).`);
         }
 
     } catch (error) {
